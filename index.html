@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>JARVIS HUD</title>
+  <script type="module"
+    src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js">
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: black;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      color: cyan;
+    }
+
+    body {
+      display: grid;
+      grid-template-columns: 300px 1fr 320px;
+      height: 100vh;
+      background-image:
+        linear-gradient(rgba(0, 149, 255, 0.301) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 149, 255, 0.384) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ---------------- LEFT: chat history ---------------- */
+    .panel {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      padding: 18px;
+      overflow: hidden;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(0, 230, 255, 0.8);
+      border-bottom: 1px solid rgba(0, 180, 255, 0.35);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      font-weight: bold;
+    }
+
+    #chatHistory {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+    #chatHistory::-webkit-scrollbar { width: 5px; }
+    #chatHistory::-webkit-scrollbar-thumb { background: rgba(0,200,255,0.4); border-radius: 4px; }
+
+    .msg {
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      border: 1px solid rgba(0, 200, 255, 0.25);
+      background: rgba(0, 20, 30, 0.5);
+      word-wrap: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      border-color: rgba(0, 255, 200, 0.4);
+      background: rgba(0, 40, 35, 0.5);
+      color: #9dfff0;
+    }
+    .msg.jarvis {
+      align-self: flex-start;
+      color: rgba(180, 245, 255, 0.9);
+    }
+    .msg img { width: 100%; border-radius: 8px; margin-top: 6px; display: block; }
+    .msg .tag {
+      display: block;
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      opacity: 0.55;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+
+    /* ---------------- RIGHT: event log + graphs ---------------- */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .graph-card {
+      border: 1px solid rgba(0, 180, 255, 0.3);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: rgba(0, 15, 25, 0.4);
+    }
+    .graph-card .label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      opacity: 0.7;
+      margin-bottom: 6px;
+    }
+    canvas { display: block; width: 100%; }
+
+    #eventLog {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 6px;
+      font-size: 11px;
+      font-family: 'Courier New', monospace;
+      padding-right: 4px;
+    }
+    #eventLog::-webkit-scrollbar { width: 5px; }
+    #eventLog::-webkit-scrollbar-thumb { background: rgba(0,200,255,0.4); border-radius: 4px; }
+    .log-line { opacity: 0.85; }
+    .log-line .t { color: rgba(0,255,200,0.6); margin-right: 6px; }
+
+    .stat-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+    .stat-row span:last-child { color: #9dfff0; font-weight: bold; }
+
+    /* ---------------- CENTER: HUD ---------------- */
+    .center {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      padding: 20px;
+    }
+
+    .hud-container {
+      width: 420px;
+      height: 420px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 6px solid rgba(0, 180, 255, 0.5);
+      animation: rotate 12s linear infinite;
+      box-shadow: 0 0 15px rgba(0, 180, 255, 0.7);
+    }
+
+    .ring2 { width: 170px; height: 170px; border: 10px dashed rgb(0, 247, 255); animation-duration: 18s; }
+    .ring3 { width: 195px; height: 195px; border: 3px dotted rgba(0, 180, 255, 0.4); animation-duration: 10s; }
+    .ring4 { width: 230px; height: 230px; border: 8px solid rgba(90, 226, 250, 0.986); animation-duration: 2s; }
+    .ring5 { width: 255px; height: 255px; border: 3px dashed rgba(0, 180, 255, 0.3); animation-duration: 14s; }
+
+    .core {
+      width: 100px; height: 100px; border-radius: 50%;
+      border: 4px solid rgba(0, 180, 255, 0.7);
+      animation: rotate 8s linear infinite;
+      box-shadow: 0 0 25px rgba(0, 180, 255, 0.7), 0 0 50px rgba(0, 180, 255, 0.3) inset;
+    }
+
+    .logo {
+      position: absolute; color: cyan; font-size: 26px; font-weight: bold;
+      letter-spacing: 3px; z-index: 20; cursor: pointer;
+    }
+
+    @keyframes rotate {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .thinking .ring, .thinking .core {
+      animation-duration: 1.2s !important;
+      box-shadow: 0 0 30px rgba(0, 247, 255, 0.9);
+    }
+
+    .speaking-indicator {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: rgba(0,255,200,0.7);
+      height: 14px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .speaking-indicator.active { opacity: 1; }
+
+    /* ---- bottom search box ---- */
+    .search-bar {
+      position: relative;
+      z-index: 20;
+      width: min(560px, 90%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(0, 20, 30, 0.6);
+      border: 1px solid rgba(0, 200, 255, 0.5);
+      border-radius: 999px;
+      padding: 12px 18px;
+      box-shadow: 0 0 20px rgba(0, 180, 255, 0.25) inset, 0 0 15px rgba(0, 180, 255, 0.3);
+      backdrop-filter: blur(6px);
+    }
+
+    .search-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: cyan;
+      font-size: 15px;
+      font-family: Arial, sans-serif;
+      letter-spacing: 0.5px;
+    }
+
+    .search-bar input::placeholder { color: rgba(0, 220, 255, 0.45); }
+
+    .search-bar button {
+      background: linear-gradient(90deg, #00c8ff, #00fff2);
+      border: none;
+      color: #001018;
+      font-weight: bold;
+      font-size: 12px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .search-bar button:hover { transform: translateY(-1px); box-shadow: 0 0 12px rgba(0, 220, 255, 0.6); }
+    .search-bar button:disabled { opacity: 0.5; cursor: wait; transform: none; box-shadow: none; }
+
+    #micBtn {
+      background: rgba(0, 40, 55, 0.7);
+      border: 1px solid rgba(0, 200, 255, 0.5);
+      color: cyan;
+      font-size: 15px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+    }
+    #micBtn:hover { transform: translateY(-1px); box-shadow: 0 0 12px rgba(0, 220, 255, 0.6); }
+    #micBtn.listening {
+      background: rgba(255, 40, 60, 0.25);
+      border-color: rgba(255, 60, 90, 0.8);
+      color: #ff6b81;
+      animation: micPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(255, 60, 90, 0.5); }
+      50% { box-shadow: 0 0 20px rgba(255, 60, 90, 0.9); }
+    }
+    #micBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+
+<body>
+
+  <!-- LEFT: chat history -->
+  <div class="panel">
+    <div class="panel-title">Chat History</div>
+    <div id="chatHistory"></div>
+  </div>
+
+  <!-- CENTER: HUD + search -->
+  <div class="center">
+    <div class="hud-container" id="hudContainer">
+      <div class="ring" style="width:140px; height:140px;"></div>
+      <div class="ring ring2"></div>
+      <div class="ring ring3"></div>
+      <div class="ring ring4"></div>
+      <div class="ring ring5"></div>
+      <div class="core"></div>
+      <div class="logo" id="logo">JARVIS</div>
+    </div>
+
+    <div class="speaking-indicator" id="speakingIndicator">● Speaking</div>
+
+    <div class="search-bar">
+      <button id="micBtn" title="Speak to Jarvis">🎤</button>
+      <input type="text" id="promptInput" placeholder="Ask JARVIS or describe an image to generate...">
+      <button id="goBtn">Ask</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: event log + graphs -->
+  <div class="panel right-panel">
+    <div class="panel-title">System Telemetry</div>
+
+    <div class="graph-card">
+      <div class="label">Neural Load</div>
+      <canvas id="loadGraph" height="60"></canvas>
+    </div>
+
+    <div class="graph-card">
+      <div class="label">Signal Activity</div>
+      <canvas id="waveGraph" height="60"></canvas>
+    </div>
+
+    <div class="graph-card">
+      <div class="stat-row"><span>Requests</span><span id="statReq">0</span></div>
+      <div class="stat-row"><span>Uptime</span><span id="statUptime">00:00:00</span></div>
+      <div class="stat-row"><span>Status</span><span id="statStatus">IDLE</span></div>
+    </div>
+
+    <div class="panel-title" style="margin-top:4px;">Event Log</div>
+    <div id="eventLog"></div>
+  </div>
+
+  <script>
+    // ================= Setup =================
+    const hud = document.getElementById('hudContainer');
+    const input = document.getElementById('promptInput');
+    const goBtn = document.getElementById('goBtn');
+    const chatHistory = document.getElementById('chatHistory');
+    const eventLog = document.getElementById('eventLog');
+    const speakingIndicator = document.getElementById('speakingIndicator');
+    const statReq = document.getElementById('statReq');
+    const statUptime = document.getElementById('statUptime');
+    const statStatus = document.getElementById('statStatus');
+
+    // Paste your Groq API key here (get one free at https://console.groq.com/keys)
+    const GROQ_API_KEY = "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";
+    // Paste your Pollinations API token here if you have one (optional, only used for image generation)
+    const POLLINATIONS_TOKEN = "sk_kXBYqhrXGuhiBh6Wd2r5VvgspuI5cdDO";
+
+    let requestCount = 0;
+    const startTime = Date.now();
+    setInterval(() => {
+      const secs = Math.floor((Date.now() - startTime) / 1000);
+      const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+      const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+      const s = String(secs % 60).padStart(2, '0');
+      statUptime.textContent = `${h}:${m}:${s}`;
+    }, 1000);
+
+    function logEvent(text) {
+      const line = document.createElement('div');
+      line.className = 'log-line';
+      const time = new Date().toTimeString().slice(0, 8);
+      line.innerHTML = `<span class="t">[${time}]</span>${text}`;
+      eventLog.prepend(line);
+      while (eventLog.children.length > 60) eventLog.removeChild(eventLog.lastChild);
+    }
+
+    function addMessage(role, content, isImage) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = role === 'user' ? 'You' : 'Jarvis';
+      div.appendChild(tag);
+      if (isImage) {
+        const img = document.createElement('img');
+        img.src = content;
+        div.appendChild(img);
+      } else {
+        const textNode = document.createElement('div');
+        textNode.textContent = content;
+        div.appendChild(textNode);
+      }
+      chatHistory.appendChild(div);
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    }
+
+    // ================= Graphs =================
+    const loadCanvas = document.getElementById('loadGraph');
+    const waveCanvas = document.getElementById('waveGraph');
+    const loadCtx = loadCanvas.getContext('2d');
+    const waveCtx = waveCanvas.getContext('2d');
+
+    function fitCanvas(canvas) {
+      canvas.width = canvas.clientWidth * devicePixelRatio;
+      canvas.height = canvas.clientHeight * devicePixelRatio;
+    }
+    fitCanvas(loadCanvas);
+    fitCanvas(waveCanvas);
+    window.addEventListener('resize', () => { fitCanvas(loadCanvas); fitCanvas(waveCanvas); });
+
+    let loadData = new Array(40).fill(0.2);
+    let wavePhase = 0;
+    let activityBoost = 0; // rises while thinking/speaking
+
+    function drawBars(ctx, canvas, data) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const w = canvas.width / data.length;
+      data.forEach((v, i) => {
+        const barH = v * canvas.height;
+        const grad = ctx.createLinearGradient(0, canvas.height - barH, 0, canvas.height);
+        grad.addColorStop(0, 'rgba(0,255,240,0.9)');
+        grad.addColorStop(1, 'rgba(0,150,255,0.2)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(i * w + 1, canvas.height - barH, w - 2, barH);
+      });
+    }
+
+    function drawWave(ctx, canvas, phase, amp) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(0,220,255,0.9)';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      const midY = canvas.height / 2;
+      for (let x = 0; x <= canvas.width; x += 4) {
+        const y = midY + Math.sin(x * 0.03 + phase) * (canvas.height * 0.28) * amp
+                 + Math.sin(x * 0.07 + phase * 1.5) * (canvas.height * 0.12) * amp;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function animate() {
+      loadData.shift();
+      const base = 0.15 + Math.random() * 0.25;
+      loadData.push(Math.min(1, base + activityBoost));
+      drawBars(loadCtx, loadCanvas, loadData);
+
+      wavePhase += 0.08 + activityBoost * 0.15;
+      drawWave(waveCtx, waveCanvas, wavePhase, 0.4 + activityBoost * 1.2);
+
+      activityBoost = Math.max(0, activityBoost - 0.01);
+
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    // ================= Speech (British male voice) =================
+    let britishVoice = null;
+    function pickBritishVoice() {
+      const voices = speechSynthesis.getVoices();
+      britishVoice =
+        voices.find(v => /en-GB/i.test(v.lang) && /male/i.test(v.name)) ||
+        voices.find(v => /en-GB/i.test(v.lang) && /(daniel|arthur|george|oliver|ryan)/i.test(v.name)) ||
+        voices.find(v => /en-GB/i.test(v.lang)) ||
+        voices.find(v => /en-/i.test(v.lang)) ||
+        voices[0] || null;
+    }
+    speechSynthesis.onvoiceschanged = pickBritishVoice;
+    pickBritishVoice();
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      if (britishVoice) utter.voice = britishVoice;
+      utter.lang = 'en-GB';
+      utter.pitch = 0.85;   // deeper, bolder
+      utter.rate = 0.95;    // measured, confident cadence
+      utter.volume = 1;
+      utter.onstart = () => speakingIndicator.classList.add('active');
+      utter.onend = () => speakingIndicator.classList.remove('active');
+      speechSynthesis.speak(utter);
+    }
+
+    // ================= Pollinations calls =================
+    function isImageRequest(text) {
+      return /\b(draw|image|picture|generate|paint|render|photo|art|illustration|sketch)\b/i.test(text);
+    }
+
+    function authHeaders() {
+      const headers = {};
+      if (POLLINATIONS_TOKEN) headers["Authorization"] = `Bearer ${POLLINATIONS_TOKEN}`;
+      return headers;
+    }
+
+    async function askText(prompt) {
+      const systemPrompt = "You are Jarvis, a bold, formal British butler-AI assistant — confident, polished, concise.";
+
+      if (!GROQ_API_KEY) {
+        throw new Error("No Groq API key set — paste one into GROQ_API_KEY near the top of the script.");
+      }
+
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${GROQ_API_KEY}`
+        },
+        body: JSON.stringify({
+          model: "llama-3.3-70b-versatile",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: prompt }
+          ],
+          temperature: 0.7
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Groq API error (HTTP ${res.status}): ${errText.slice(0, 120)}`);
+      }
+
+      const data = await res.json();
+      const reply = data?.choices?.[0]?.message?.content;
+      if (!reply) throw new Error("Empty response from Groq");
+      return reply;
+    }
+
+    function buildImageUrl(prompt) {
+      const seed = Math.floor(Math.random() * 1000000);
+      let url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&seed=${seed}&nologo=true&model=flux`;
+      if (POLLINATIONS_TOKEN) url += `&token=${encodeURIComponent(POLLINATIONS_TOKEN)}`;
+      return url;
+    }
+
+    function generateImage(prompt) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img.src);
+        img.onerror = () => reject(new Error('Image generation failed'));
+        img.src = buildImageUrl(prompt);
+      });
+    }
+
+    // ================= Main handler =================
+    async function handleAsk() {
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      addMessage('user', prompt, false);
+      input.value = ''; // clear box immediately after sending
+
+      hud.classList.add('thinking');
+      activityBoost = 0.5;
+      goBtn.disabled = true;
+      goBtn.textContent = '...';
+      statStatus.textContent = 'PROCESSING';
+      requestCount++;
+      statReq.textContent = requestCount;
+      logEvent(`Query received: "${prompt.slice(0, 40)}${prompt.length > 40 ? '…' : ''}"`);
+
+      try {
+        logEvent('Routing to language module');
+        const reply = await askText(prompt);
+        addMessage('jarvis', reply, false);
+        logEvent('Response synthesised');
+
+        logEvent('Generating accompanying image');
+        try {
+          const src = await generateImage(prompt);
+          addMessage('jarvis', src, true);
+          logEvent('Image render complete');
+        } catch (imgErr) {
+          logEvent('Image generation failed: ' + imgErr.message);
+        }
+
+        speak(reply);
+        statStatus.textContent = 'IDLE';
+      } catch (err) {
+        addMessage('jarvis', 'Apologies — an error occurred: ' + err.message, false);
+        logEvent('ERROR: ' + err.message);
+        statStatus.textContent = 'ERROR';
+      } finally {
+        hud.classList.remove('thinking');
+        activityBoost = Math.max(activityBoost, 0.3);
+        goBtn.disabled = false;
+        goBtn.textContent = 'Ask';
+      }
+    }
+
+    goBtn.addEventListener('click', handleAsk);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleAsk();
+    });
+
+    // ================= Mic input (speech-to-text) =================
+    const micBtn = document.getElementById('micBtn');
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let isListening = false;
+
+    if (SpeechRecognitionAPI) {
+      recognition = new SpeechRecognitionAPI();
+      recognition.lang = 'en-GB';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        micBtn.classList.add('listening');
+        micBtn.textContent = '●';
+        statStatus.textContent = 'LISTENING';
+        logEvent('Microphone activated — listening');
+      };
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        input.value = transcript;
+      };
+
+      recognition.onerror = (event) => {
+        logEvent('Mic error: ' + event.error);
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        micBtn.classList.remove('listening');
+        micBtn.textContent = '🎤';
+        statStatus.textContent = 'IDLE';
+        logEvent('Microphone deactivated');
+        // auto-send if we captured something
+        if (input.value.trim()) handleAsk();
+      };
+
+      micBtn.addEventListener('click', () => {
+        if (isListening) {
+          recognition.stop();
+        } else {
+          speechSynthesis.cancel(); // don't talk over the user
+          try { recognition.start(); } catch (e) { /* already started */ }
+        }
+      });
+    } else {
+      micBtn.disabled = true;
+      micBtn.title = 'Speech recognition not supported in this browser';
+      logEvent('Speech recognition unavailable in this browser');
+    }
+
+    logEvent('JARVIS interface initialised');
+  </script>
+
+</body>
+</html>
